@@ -1,0 +1,16 @@
+{
+  "name": "First90 — Gemini Life Bridge",
+  "short_name": "First90",
+  "description": "Turns chaotic voice notes, pill photos, and live weather into verified life-saving actions.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#dc2626",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

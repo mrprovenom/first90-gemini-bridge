@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#dc2626" />
+  <title>First90 — Gemini Life Bridge</title>
+  <link rel="manifest" href="/static/manifest.webmanifest" />
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">+</div>
+      <div>
+        <h1>First90 <span class="badge badge-info">Gemini Life Bridge</span></h1>
+        <small>Messy Voice + Pill Photos + Live Weather → Verified Life-Saving Actions</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="contrastBtn" type="button" title="Toggle High-Contrast Accessibility Mode">High Contrast</button>
+      <a href="tel:911" style="text-decoration:none;"><button type="button" class="btn-danger">Call 911 / 112</button></a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="handoffBanner" class="card hidden" style="margin-bottom:16px; border-color:#3b82f6;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <span class="badge badge-verified">Paramedic / Responder Read-Only Handoff</span>
+          <div style="font-size:0.86rem; color:var(--muted); margin-top:4px;">
+            Ephemeral zero-trace card. Auto-wipes when timer expires.
+          </div>
+        </div>
+        <button id="backHomeBtn" type="button">New Intake</button>
+      </div>
+    </div>
+
+    <div id="mainLayout" class="grid-main">
+      <!-- LEFT: MESSY MULTIMODAL INTAKE -->
+      <section id="intakePanel" class="card">
+        <h2>
+          1. Messy Real-World Input
+          <span class="badge badge-info">Zero-Storage</span>
+        </h2>
+
+        <div class="demo-strip">
+          <div class="demo-strip-title">1-Click Judge & Test Scenarios (Loads Sample Photos + Transcript)</div>
+          <div id="demoButtons" class="demo-btns"></div>
+        </div>
+
+        <div class="intake-actions">
+          <button id="recordBtn" type="button" class="record-btn">Hold / Tap to Speak</button>
+          <label for="photoInput" style="display:block;">
+            <span class="pill-btn" style="display:block; text-align:center;">Snap / Upload Photos</span>
+          </label>
+          <input id="photoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" />
+        </div>
+
+        <div id="audioStatus" class="status-box hidden" style="margin-top:0; margin-bottom:10px;"></div>
+        <div id="thumbStrip" class="thumb-strip"></div>
+
+        <label class="label-sm" for="textNote">Voice Note / Messy Details / Discharge Text</label>
+        <textarea id="textNote" placeholder="Speak or type what is happening... e.g. 'My father has chest pain, dizzy, should I give aspirin? We are stuck in heavy rain...'"></textarea>
+
+        <div class="row-2">
+          <div>
+            <label class="label-sm" for="targetLang">Caregiver Second Language</label>
+            <select id="targetLang">
+              <option value="English">English only</option>
+              <option value="Hindi">Hindi (हिन्दी)</option>
+              <option value="Spanish">Spanish (Español)</option>
+              <option value="French">French (Français)</option>
+              <option value="Arabic">Arabic (العربية)</option>
+              <option value="Bengali">Bengali (বাংলা)</option>
+              <option value="Tamil">Tamil (தமிழ்)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label-sm">Live Weather & Hospital GPS</label>
+            <button id="gpsBtn" type="button" style="width:100%;">Use My GPS</button>
+          </div>
+        </div>
+        <div id="gpsStatus" style="font-size:0.78rem; color:var(--muted); margin-bottom:12px;">
+          Location not set yet (optional — enables live Open-Meteo hazard & hospital capability matching).
+        </div>
+
+        <button id="analyzeBtn" type="button" class="btn-primary btn-giant">
+          Verify & Generate Life-Saving Plan
+        </button>
+
+        <div id="streamStatus" class="status-box hidden"></div>
+      </section>
+
+      <!-- RIGHT: VERIFIED STRUCTURED ACTION -->
+      <section id="outputPanel" style="display:flex; flex-direction:column; gap:16px;">
+        <div id="emptyState" class="card" style="text-align:center; padding:36px 20px;">
+          <h2 style="justify-content:center;">Waiting for Messy Input</h2>
+          <p style="color:var(--muted); max-width:520px; margin:8px auto 16px;">
+            Record a panicked voice memo, snap photos of pill bottles or handwritten medical notes, or tap a
+            <strong>1-Click Sample Scenario</strong> on the left to see Gemini + RxNav/OpenFDA verification in action.
+          </p>
+          <div style="display:flex; justify-content:center; flex-wrap:wrap; gap:8px;">
+            <span class="badge badge-critical">Duplicate Ingredient Catch</span>
+            <span class="badge badge-warning">Cross-Modal Contradictions</span>
+            <span class="badge badge-verified">Proof-Crop Labels</span>
+            <span class="badge badge-info">30-Min Ephemeral QR</span>
+          </div>
+        </div>
+
+        <div id="resultsContainer" class="hidden" style="display:flex; flex-direction:column; gap:16px;"></div>
+      </section>
+    </div>
+
+    <p class="disclaimer">
+      First90 structures and cross-verifies messy inputs against NLM RxNav, OpenFDA drug labels, and live Open-Meteo /
+      OpenStreetMap context to assist caregivers and responders. In any life-threatening emergency, call local emergency services (911 / 112).
+    </p>
+  </main>
+
+  <div id="flashcardOverlay" class="flashcard-overlay hidden"></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
