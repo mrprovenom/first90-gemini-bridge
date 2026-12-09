@@ -1269,8 +1269,10 @@ body.high-contrast .alert-warning .alert-title { color: #fcd34d; }
   background: var(--surface-solid);
   border-radius: 22px;
   padding: 20px;
-  max-width: 540px;
+  max-width: 720px;
   width: 100%;
+  max-height: 92vh;
+  overflow-y: auto;
   box-shadow: var(--shadow-lift);
   animation: popBounce 0.38s var(--spring);
 }
@@ -1281,6 +1283,166 @@ body.high-contrast .alert-warning .alert-title { color: #fcd34d; }
   border: 1px solid var(--border);
 }
 
+.bbox-stage {
+  position: relative;
+  width: 100%;
+  border-radius: 13px;
+  overflow: hidden;
+  border: 1.5px solid var(--border-strong);
+  background: #0f172a;
+}
+
+.bbox-stage img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: none;
+  border-radius: 0;
+}
+
+.bbox-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bbox-rect {
+  fill: rgba(14, 165, 233, 0.16);
+  stroke: #38bdf8;
+  stroke-width: 6;
+  filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.8));
+}
+
+/* RESULT FILTER TABS */
+.result-tabs {
+  position: sticky;
+  top: 96px;
+  z-index: 25;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-3d);
+}
+
+body.high-contrast .result-tabs {
+  background: rgba(15, 23, 42, 0.94);
+}
+
+.tab-btn {
+  padding: 7px 13px;
+  font-size: 0.81rem;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.tab-btn.active {
+  background: linear-gradient(135deg, #0ea5e9, #0369a1);
+  color: #ffffff;
+  border-color: #0284c7;
+  box-shadow: 0 6px 14px -4px rgba(2, 132, 199, 0.45);
+}
+
+/* DESKTOP BENTO GRID FOR RESULTS */
+.results-bento {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 1120px) {
+  .results-bento.two-col {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+  }
+}
+
+/* HOSPITAL MAP & WEATHER CHIP */
+.hospital-map {
+  width: 100%;
+  height: 235px;
+  border-radius: 15px;
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.weather-chip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+  font-size: 0.86rem;
+}
+
+.weather-chip-bar.hazard {
+  background: var(--amber-soft);
+  border-color: #fcd34d;
+}
+
+.resolve-btn {
+  margin-top: 8px;
+  padding: 6px 11px;
+  font-size: 0.78rem;
+  background: #ffffff;
+  border-color: #fca5a5;
+  color: var(--red-dark);
+}
+
+.speak-mini-btn {
+  padding: 5px 10px;
+  font-size: 0.76rem;
+}
+
+.audio-player {
+  width: 100%;
+  height: 36px;
+  margin-top: 7px;
+}
+
+/* MOBILE STICKY ACTION BAR */
+.mobile-quickbar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 55;
+  display: none;
+  gap: 8px;
+  padding: 9px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lift);
+}
+
+body.high-contrast .mobile-quickbar {
+  background: rgba(15, 23, 42, 0.95);
+}
+
+@media (max-width: 979px) {
+  .mobile-quickbar:not(.hidden) {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  body {
+    padding-bottom: 78px;
+  }
+}
+
 .disclaimer {
   margin-top: 20px;
   font-size: 0.78rem;
@@ -1289,14 +1451,15 @@ body.high-contrast .alert-warning .alert-title { color: #fcd34d; }
 }
 
 @media print {
-  .ambient-bg, .topbar, .telemetry-strip, #intakePanel, .disclaimer, .no-print {
+  .ambient-bg, .topbar, .telemetry-strip, #intakePanel, .disclaimer, .no-print, .result-tabs, .mobile-quickbar {
     display: none !important;
   }
   body {
     background: #fff !important;
     color: #000 !important;
+    padding-bottom: 0 !important;
   }
-  .grid-main {
+  .grid-main, .results-bento {
     display: block !important;
   }
   .card {

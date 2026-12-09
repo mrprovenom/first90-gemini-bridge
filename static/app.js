@@ -1,15 +1,29 @@
 const state = {
   photos: [], // { name, blob, url }
   audioBlob: null,
+  audioUrl: null,
   lat: null,
   lon: null,
   brief: null,
   clarifyAnswers: {},
+  resolvedAlertIds: [],
+  activeTab: 'all',
   mediaRecorder: null,
   audioChunks: [],
   waveRaf: null,
   audioCtx: null,
   ttlTimer: null,
+  leafletMap: null,
+};
+
+const LANG_CODES = {
+  English: 'en-US',
+  Hindi: 'hi-IN',
+  Spanish: 'es-ES',
+  French: 'fr-FR',
+  Arabic: 'ar-SA',
+  Bengali: 'bn-IN',
+  Tamil: 'ta-IN',
 };
 
 const el = (id) => document.getElementById(id);
@@ -228,17 +242,23 @@ async function toggleRecording() {
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       stopWaveform();
+      if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
       const mime = rec.mimeType || 'audio/webm';
       state.audioBlob = new Blob(state.audioChunks, { type: mime });
+      state.audioUrl = URL.createObjectURL(state.audioBlob);
+
       status.classList.remove('hidden');
       status.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <span>Voice note captured (${Math.max(1, Math.round(state.audioBlob.size / 1024))} KB) — ready for Gemini audio cues.</span>
           <button type="button" id="clearAudioBtn" style="padding:4px 9px; font-size:0.78rem;">Remove</button>
         </div>
+        <audio class="audio-player" controls src="${state.audioUrl}"></audio>
       `;
       el('clearAudioBtn').onclick = () => {
+        if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
         state.audioBlob = null;
+        state.audioUrl = null;
         status.classList.add('hidden');
       };
     };
@@ -339,6 +359,8 @@ async function runAnalyzeStream() {
           renderStepper(5);
           state.brief = evt.data;
           state.clarifyAnswers = {};
+          state.resolvedAlertIds = [];
+          state.activeTab = 'all';
           renderBrief(evt.data);
         }
       }
@@ -350,9 +372,8 @@ async function runAnalyzeStream() {
   }
 }
 
-async function submitClarification(qid, option) {
+async function syncClarify() {
   if (!state.brief) return;
-  state.clarifyAnswers[qid] = option;
   try {
     const resp = await fetch('/api/clarify', {
       method: 'POST',
@@ -360,7 +381,7 @@ async function submitClarification(qid, option) {
       body: JSON.stringify({
         session_id: state.brief.session_id,
         answers: state.clarifyAnswers,
-        resolved_alert_ids: [],
+        resolved_alert_ids: state.resolvedAlertIds,
       }),
     });
     if (resp.ok) {
@@ -372,15 +393,27 @@ async function submitClarification(qid, option) {
   }
 }
 
-function speakSbar(brief) {
+function submitClarification(qid, option) {
+  state.clarifyAnswers[qid] = option;
+  syncClarify();
+}
+
+function resolveAlert(alertId) {
+  if (!state.resolvedAlertIds.includes(alertId)) {
+    state.resolvedAlertIds.push(alertId);
+  }
+  syncClarify();
+}
+
+function speakSbarText(sbar, langName = 'English') {
   if (!('speechSynthesis' in window)) {
     alert('Text-to-speech is not supported in this browser.');
     return;
   }
   window.speechSynthesis.cancel();
-  const s = brief.sbar_english;
-  const text = `Emergency handoff summary. Situation: ${s.situation}. Background: ${s.background}. Assessment: ${s.assessment}. Recommendation: ${s.recommendation}.`;
+  const text = `Situation: ${sbar.situation}. Background: ${sbar.background}. Assessment: ${sbar.assessment}. Recommendation: ${sbar.recommendation}.`;
   const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = LANG_CODES[langName] || 'en-US';
   utter.rate = 0.95;
   window.speechSynthesis.speak(utter);
 }
@@ -411,13 +444,42 @@ function openFlashcards(brief) {
 
 function openCropModal(med) {
   const modal = el('cropModal');
+  const sourcePhoto =
+    med.photo_index !== null && med.photo_index !== undefined
+      ? state.photos[med.photo_index]
+      : null;
+  const b = med.bounding_box;
+
+  const fullPhotoStage =
+    sourcePhoto && b
+      ? `<div>
+           <div class="label-sm">Original Photo #${med.photo_index + 1} with Gemini Spatial Bounding Box</div>
+           <div class="bbox-stage">
+             <img src="${sourcePhoto.url}" alt="Original photo with bounding box" />
+             <svg class="bbox-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+               <rect class="bbox-rect"
+                 x="${b.xmin}" y="${b.ymin}"
+                 width="${Math.max(20, b.xmax - b.xmin)}"
+                 height="${Math.max(20, b.ymax - b.ymin)}"
+                 rx="12" />
+             </svg>
+           </div>
+         </div>`
+      : '';
+
   modal.innerHTML = `
     <div class="modal-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <strong>Proof-Crop Verification: ${esc(med.brand_or_written_name)}</strong>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <strong>Visual Grounding &amp; Proof-Crop: ${esc(med.brand_or_written_name)}</strong>
         <button type="button" id="closeCropBtn">Close</button>
       </div>
-      <img src="${med.proof_crop_data_url}" alt="Zoomed bottle proof crop" />
+      <div style="display:grid; grid-template-columns:${fullPhotoStage ? '1.35fr 1fr' : '1fr'}; gap:12px; align-items:start;">
+        ${fullPhotoStage}
+        <div>
+          <div class="label-sm">Extracted Label Crop</div>
+          <img src="${med.proof_crop_data_url}" alt="Zoomed bottle proof crop" />
+        </div>
+      </div>
       <div style="margin-top:12px; font-size:0.86rem; color:var(--muted); display:flex; flex-direction:column; gap:4px;">
         <div><strong>Active Ingredients:</strong> ${esc(med.active_ingredients.join(', '))}</div>
         <div><strong>RxNorm CUI:</strong> <span class="mono">${esc(med.rxnorm_cui || 'Formulary Match')}</span> • <strong>Source:</strong> ${esc(med.verification_source)}</div>
@@ -455,6 +517,7 @@ async function wipeSession(token) {
   el('resultsContainer').innerHTML = '';
   el('emptyState').classList.remove('hidden');
   el('printBtn').classList.add('hidden');
+  el('mobileBar').classList.add('hidden');
   renderStepper(0, 'Session permanently wiped from volatile RAM.');
 }
 
@@ -476,6 +539,90 @@ function renderSbarLines(sbar) {
     .join('');
 }
 
+function renderHospitalMap(brief) {
+  const mapEl = document.getElementById('hospitalMap');
+  if (!mapEl) return;
+  if (typeof window.L === 'undefined') {
+    mapEl.classList.add('hidden');
+    return;
+  }
+
+  const pts = (brief.hospitals || []).filter((h) => h.lat != null && h.lon != null);
+  const centerLat = (brief.weather && brief.weather.lat) ?? state.lat ?? (pts[0] && pts[0].lat);
+  const centerLon = (brief.weather && brief.weather.lon) ?? state.lon ?? (pts[0] && pts[0].lon);
+
+  if (centerLat == null || centerLon == null) {
+    mapEl.classList.add('hidden');
+    return;
+  }
+
+  if (state.leafletMap) {
+    state.leafletMap.remove();
+    state.leafletMap = null;
+  }
+
+  const map = window.L.map(mapEl, { scrollWheelZoom: false }).setView([centerLat, centerLon], 13);
+  state.leafletMap = map;
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '&copy; OpenStreetMap',
+  }).addTo(map);
+
+  const bounds = [];
+  if (state.lat != null && state.lon != null) {
+    window.L.circleMarker([state.lat, state.lon], {
+      radius: 8,
+      color: '#dc2626',
+      fillColor: '#ef4444',
+      fillOpacity: 0.9,
+    })
+      .addTo(map)
+      .bindPopup('<strong>Patient GPS Location</strong>');
+    bounds.push([state.lat, state.lon]);
+  }
+
+  pts.forEach((h) => {
+    window.L.marker([h.lat, h.lon])
+      .addTo(map)
+      .bindPopup(`<strong>${esc(h.name)}</strong><br/>${esc(h.capability_match)}`);
+    bounds.push([h.lat, h.lon]);
+  });
+
+  if (bounds.length >= 2) {
+    map.fitBounds(bounds, { padding: [24, 24] });
+  }
+}
+
+function applyResultTab(tabKey) {
+  state.activeTab = tabKey;
+  document.querySelectorAll('.tab-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tabKey);
+  });
+  document.querySelectorAll('[data-section]').forEach((sec) => {
+    const allowed = tabKey === 'all' || sec.dataset.section === tabKey;
+    sec.classList.toggle('hidden', !allowed);
+  });
+  if ((tabKey === 'all' || tabKey === 'hospitals') && state.leafletMap) {
+    setTimeout(() => state.leafletMap.invalidateSize(), 80);
+  }
+}
+
+function renderMobileBar(brief) {
+  const bar = el('mobileBar');
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <a href="tel:911" style="text-decoration:none;"><button type="button" class="btn-danger" style="width:100%;">Call 911</button></a>
+    <button type="button" id="mobFlashBtn">Flashcard</button>
+    <button type="button" id="mobQrBtn" class="btn-primary">QR Handoff</button>
+  `;
+  el('mobFlashBtn').onclick = () => openFlashcards(brief);
+  el('mobQrBtn').onclick = () => {
+    applyResultTab('handoff');
+    const qrSec = document.getElementById('qrSection');
+    if (qrSec) qrSec.scrollIntoView({ behavior: 'smooth' });
+  };
+}
+
 function renderBrief(brief) {
   el('emptyState').classList.add('hidden');
   el('printBtn').classList.remove('hidden');
@@ -486,6 +633,7 @@ function renderBrief(brief) {
   const answeredSignals =
     2 + brief.missing_signals.filter((ms) => Boolean(ms.answered_value)).length;
   const pct = Math.min(100, Math.round((answeredSignals / totalSignals) * 100));
+  const ringColor = pct >= 100 ? '#059669' : pct >= 60 ? '#0284c7' : '#d97706';
   const r = 29;
   const circ = 2 * Math.PI * r;
   const offset = circ - (pct / 100) * circ;
@@ -505,7 +653,14 @@ function renderBrief(brief) {
       <div class="alert-card ${a.severity === 'critical' ? 'alert-critical' : 'alert-warning'}">
         <div class="alert-title">${esc(a.title)}</div>
         <div style="font-size:0.9rem;">${esc(a.detail)}</div>
-        <div style="margin-top:6px;"><span class="badge badge-info">${esc(a.verification_source)}</span></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px;">
+          <span class="badge badge-info">${esc(a.verification_source)}</span>
+          ${
+            a.blocks_action
+              ? `<button type="button" class="resolve-btn no-print" data-alert-id="${esc(a.id)}">Confirm Checked &amp; Clear</button>`
+              : ''
+          }
+        </div>
       </div>`
         )
         .join('')
@@ -537,7 +692,7 @@ function renderBrief(brief) {
       </div>`
         )
         .join('')
-    : '';
+    : '<div class="status-box" style="margin-top:0; background:var(--green-soft); border-color:#a7f3d0;"><span class="badge badge-verified">All Protocol Questions Complete</span></div>';
 
   const medsHtml = brief.medications.length
     ? brief.medications
@@ -563,8 +718,8 @@ function renderBrief(brief) {
         ${
           m.proof_crop_data_url
             ? `<div style="text-align:center;">
-                 <img class="proof-crop-img" data-med-idx="${idx}" src="${m.proof_crop_data_url}" alt="Proof crop" title="Click to magnify label" />
-                 <div style="font-size:0.7rem; color:var(--muted); margin-top:3px;">Click to zoom Proof-Crop</div>
+                 <img class="proof-crop-img" data-med-idx="${idx}" src="${m.proof_crop_data_url}" alt="Proof crop" title="Click to inspect full photo + bounding box" />
+                 <div style="font-size:0.7rem; color:var(--blue); font-weight:700; margin-top:3px;">Inspect BBox + Crop</div>
                </div>`
             : ''
         }
@@ -626,7 +781,7 @@ function renderBrief(brief) {
         <h2 style="margin:8px 0 4px; font-size:1.24rem; color:var(--navy);">${esc(brief.chief_complaint)}</h2>
         <div style="font-size:0.86rem; color:var(--muted);">
           ${brief.patient_age_or_profile ? `Patient: <strong>${esc(brief.patient_age_or_profile)}</strong> • ` : ''}
-          Onset / LKW: <strong>${esc(brief.symptom_onset_time || 'MISSING — tap question below')}</strong>
+          Onset / LKW: <strong>${esc(brief.symptom_onset_time || 'MISSING — answer below')}</strong>
         </div>
         <div class="kpi-row">
           <span class="kpi-chip">Meds Verified: ${esc(summary.meds_verified ?? 0)}/${esc(summary.meds_total ?? 0)}</span>
@@ -640,7 +795,7 @@ function renderBrief(brief) {
         <div style="position:relative; width:72px; height:72px;">
           <svg class="ring-svg" viewBox="0 0 72 72">
             <circle class="ring-bg" cx="36" cy="36" r="${r}" />
-            <circle class="ring-fg" cx="36" cy="36" r="${r}" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
+            <circle class="ring-fg" cx="36" cy="36" r="${r}" style="stroke:${ringColor};" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
           </svg>
           <div style="position:absolute; inset:0; display:grid; place-items:center; font-size:0.86rem; font-weight:800; color:var(--navy);">
             ${pct}%
@@ -653,26 +808,32 @@ function renderBrief(brief) {
       </div>
     </div>
 
-    <div class="card card-bounce" style="animation-delay:0.06s;">
-      <div class="section-head"><div><span class="step-kicker">Step 02 • Safety Gate</span><h2>Safety Verification &amp; Contradictions</h2></div></div>
-      ${alertsHtml}
+    <div class="result-tabs no-print" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="all">All Panels</button>
+      <button type="button" class="tab-btn" data-tab="safety">Safety &amp; Checklist</button>
+      <button type="button" class="tab-btn" data-tab="meds">Meds &amp; Proof</button>
+      <button type="button" class="tab-btn" data-tab="handoff">SBAR &amp; QR</button>
+      <button type="button" class="tab-btn" data-tab="hospitals">Hospitals &amp; Map</button>
     </div>
 
-    ${
-      missingHtml
-        ? `<div class="card card-bounce no-print" style="animation-delay:0.1s;">
-             <div class="section-head"><div><span class="step-kicker">Step 03 • Protocol Completeness</span><h2>Missing-Signal Blind-Spot Check</h2></div></div>
-             ${missingHtml}
-           </div>`
-        : ''
-    }
+    <div class="results-bento two-col" data-section="safety">
+      <div class="card card-bounce" style="animation-delay:0.05s;">
+        <div class="section-head"><div><span class="step-kicker">Step 02 • Safety Gate</span><h2>Safety Verification &amp; Contradictions</h2></div></div>
+        ${alertsHtml}
+      </div>
 
-    <div class="card card-bounce" style="animation-delay:0.14s;">
+      <div class="card card-bounce no-print" style="animation-delay:0.09s;">
+        <div class="section-head"><div><span class="step-kicker">Step 03 • Protocol Completeness</span><h2>Missing-Signal Blind-Spot Check</h2></div></div>
+        ${missingHtml}
+      </div>
+    </div>
+
+    <div class="card card-bounce" data-section="safety" style="animation-delay:0.13s;">
       <div class="section-head"><div><span class="step-kicker">Step 04 • Verified Plan</span><h2>Action Checklist</h2></div></div>
       ${checklistHtml}
     </div>
 
-    <div class="card card-bounce" style="animation-delay:0.18s;">
+    <div class="card card-bounce" data-section="meds" style="animation-delay:0.17s;">
       <div class="section-head"><div><span class="step-kicker">Evidence-Pinned Labels</span><h2>Medications &amp; Proof-Crop Verification</h2></div></div>
       ${medsHtml}
       ${
@@ -684,62 +845,85 @@ function renderBrief(brief) {
       }
     </div>
 
-    <div class="card card-bounce" style="animation-delay:0.22s;">
-      <div class="section-head"><div><span class="step-kicker">Dual-Language Responder Brief</span><h2>Paramedic / ER SBAR Handoff</h2></div></div>
-      <div class="sbar-grid">
-        <div class="sbar-box">
-          <h3>Responder View (English)</h3>
-          ${renderSbarLines(brief.sbar_english)}
+    <div class="results-bento two-col" data-section="handoff">
+      <div class="card card-bounce" style="animation-delay:0.21s;">
+        <div class="section-head"><div><span class="step-kicker">Dual-Language Responder Brief</span><h2>Paramedic / ER SBAR Handoff</h2></div></div>
+        <div class="sbar-grid">
+          <div class="sbar-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <h3 style="margin:0;">Responder View (English)</h3>
+              <button type="button" id="speakEnBtn" class="speak-mini-btn no-print">Speak EN</button>
+            </div>
+            ${renderSbarLines(brief.sbar_english)}
+          </div>
+          <div class="sbar-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <h3 style="margin:0;">Caregiver View (${esc(brief.caregiver_language_name)})</h3>
+              <button type="button" id="speakCareBtn" class="speak-mini-btn no-print">Speak ${esc(brief.caregiver_language_name)}</button>
+            </div>
+            ${renderSbarLines(brief.sbar_caregiver_language)}
+          </div>
         </div>
-        <div class="sbar-box">
-          <h3>Caregiver View (${esc(brief.caregiver_language_name)})</h3>
-          ${renderSbarLines(brief.sbar_caregiver_language)}
+      </div>
+
+      <div id="qrSection" class="card card-bounce" style="animation-delay:0.25s;">
+        <div class="section-head">
+          <div><span class="step-kicker">Ephemeral Responder Share</span><h2>Zero-Trace QR Handoff</h2></div>
+          <span id="ttlCountdown" class="badge badge-info mono">Auto-wipe active</span>
+        </div>
+        <div class="qr-panel">
+          <img src="/api/handoff/${encodeURIComponent(brief.handoff_token)}/qr" alt="Paramedic QR Code" />
+          <div style="flex:1; min-width:200px;">
+            <div style="font-weight:800; margin-bottom:4px;">Scan with any Paramedic / ER phone</div>
+            <div style="font-size:0.83rem; color:var(--muted); margin-bottom:10px;">
+              Zero-login responder sheet. Expires at <code class="mono">${esc(brief.expires_at_iso)}</code>.
+            </div>
+            <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
+              <a href="${esc(brief.handoff_url)}" target="_blank" rel="noopener noreferrer">
+                <button type="button" class="btn-primary">Open Handoff Link</button>
+              </a>
+              <button type="button" id="wipeBtn" class="btn-danger">Wipe Session Now</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="card card-bounce" style="animation-delay:0.26s;">
-      <div class="section-head"><div><span class="step-kicker">Live Hazard &amp; Capability Routing</span><h2>Hospitals &amp; Weather Context</h2></div></div>
+    <div class="card card-bounce" data-section="hospitals" style="animation-delay:0.29s;">
+      <div class="section-head"><div><span class="step-kicker">Live Hazard &amp; Capability Routing</span><h2>Hospitals &amp; Weather Map</h2></div></div>
       ${
         brief.weather
-          ? `<div class="status-box" style="margin-top:0; margin-bottom:10px;">
-               <strong>Live Weather:</strong> ${esc(brief.weather.summary)} (${esc(brief.weather.source)})
+          ? `<div class="weather-chip-bar ${brief.weather.hazard_flag ? 'hazard' : ''}">
+               <strong>${brief.weather.hazard_flag ? 'Weather Hazard:' : 'Live Weather:'}</strong>
+               <span>${esc(brief.weather.summary)}</span>
+               <span class="badge badge-info">${esc(brief.weather.source)}</span>
              </div>`
           : ''
       }
+      <div id="hospitalMap" class="hospital-map no-print"></div>
       ${hospitalsHtml}
-    </div>
-
-    <div class="card card-bounce" style="animation-delay:0.3s;">
-      <div class="section-head">
-        <div><span class="step-kicker">Ephemeral Responder Share</span><h2>Zero-Trace QR Handoff</h2></div>
-        <span id="ttlCountdown" class="badge badge-info mono">Auto-wipe active</span>
-      </div>
-      <div class="qr-panel">
-        <img src="/api/handoff/${encodeURIComponent(brief.handoff_token)}/qr" alt="Paramedic QR Code" />
-        <div style="flex:1; min-width:220px;">
-          <div style="font-weight:800; margin-bottom:4px;">Scan with any Paramedic / ER phone</div>
-          <div style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
-            Zero-login responder sheet. Expires automatically at <code class="mono">${esc(brief.expires_at_iso)}</code>.
-          </div>
-          <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="${esc(brief.handoff_url)}" target="_blank" rel="noopener noreferrer">
-              <button type="button" class="btn-primary">Open Handoff Link</button>
-            </a>
-            <button type="button" id="wipeBtn" class="btn-danger">Wipe Session Now</button>
-          </div>
-        </div>
-      </div>
     </div>
   `;
 
-  el('speakBtn').onclick = () => speakSbar(brief);
+  el('speakBtn').onclick = () => speakSbarText(brief.sbar_english, 'English');
+  el('speakEnBtn').onclick = () => speakSbarText(brief.sbar_english, 'English');
+  el('speakCareBtn').onclick = () => speakSbarText(brief.sbar_caregiver_language, brief.caregiver_language_name);
   el('flashBtn').onclick = () => openFlashcards(brief);
   el('wipeBtn').onclick = () => wipeSession(brief.handoff_token);
-  startTtlCountdown(brief.expires_at_iso);
 
+  startTtlCountdown(brief.expires_at_iso);
+  renderHospitalMap(brief);
+  renderMobileBar(brief);
+  applyResultTab(state.activeTab || 'all');
+
+  out.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.onclick = () => applyResultTab(btn.dataset.tab);
+  });
   out.querySelectorAll('.quick-opt-btn').forEach((btn) => {
     btn.onclick = () => submitClarification(btn.dataset.qid, btn.dataset.opt);
+  });
+  out.querySelectorAll('.resolve-btn').forEach((btn) => {
+    btn.onclick = () => resolveAlert(btn.dataset.alertId);
   });
   out.querySelectorAll('.proof-crop-img').forEach((img) => {
     img.onclick = () => {

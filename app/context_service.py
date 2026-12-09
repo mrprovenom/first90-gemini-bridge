@@ -59,6 +59,8 @@ async def fetch_live_weather(lat: float, lon: float) -> Optional[WeatherContext]
             precipitation_mm=precip,
             hazard_flag=hazard_flag,
             hazard_message=hazard_msg,
+            lat=lat,
+            lon=lon,
         )
     except Exception:
         return None
@@ -143,6 +145,8 @@ async def fetch_capable_hospitals(
                     address=addr,
                     warning_note=warn,
                     maps_url=maps_url,
+                    lat=float(el_lat),
+                    lon=float(el_lon),
                 )
             )
 

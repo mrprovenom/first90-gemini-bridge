@@ -146,6 +146,8 @@ class HospitalRecommendation(BaseModel):
     address: Optional[str] = None
     warning_note: Optional[str] = None
     maps_url: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
 
 
 class WeatherContext(BaseModel):
@@ -156,6 +158,8 @@ class WeatherContext(BaseModel):
     hazard_flag: bool = False
     hazard_message: Optional[str] = None
     source: str = "Open-Meteo Live API"
+    lat: Optional[float] = None
+    lon: Optional[float] = None
 
 
 class VerifiedEmergencyBrief(BaseModel):
