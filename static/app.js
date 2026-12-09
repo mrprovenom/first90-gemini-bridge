@@ -33,7 +33,7 @@ function startLiveClock() {
   const clockEl = el('liveClock');
   const tick = () => {
     const now = new Date();
-    clockEl.textContent = `Dispatch Time: ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    clockEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   };
   tick();
   setInterval(tick, 1000);
@@ -48,11 +48,34 @@ function bind3DTilt(nodes) {
       const r = card.getBoundingClientRect();
       const x = (e.clientX - r.left) / r.width - 0.5;
       const y = (e.clientY - r.top) / r.height - 0.5;
-      card.style.transform = `rotateX(${(-y * 4.5).toFixed(2)}deg) rotateY(${(x * 4.5).toFixed(2)}deg)`;
+      card.style.transform = `rotateX(${(-y * 3.5).toFixed(2)}deg) rotateY(${(x * 3.5).toFixed(2)}deg)`;
     });
     card.addEventListener('mouseleave', () => {
       card.style.transform = 'rotateX(0deg) rotateY(0deg)';
     });
+  });
+}
+
+function bindDropzone() {
+  const dz = el('photoDropzone');
+  if (!dz) return;
+  ['dragenter', 'dragover'].forEach((evt) => {
+    dz.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dz.classList.add('drag-over');
+    });
+  });
+  ['dragleave', 'drop'].forEach((evt) => {
+    dz.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dz.classList.remove('drag-over');
+    });
+  });
+  dz.addEventListener('drop', (e) => {
+    const files = e.dataTransfer?.files || [];
+    for (const f of files) {
+      if (f.type.startsWith('image/')) addPhotoBlob(f, f.name);
+    }
   });
 }
 
@@ -153,7 +176,7 @@ function startWaveform(stream) {
     state.waveRaf = requestAnimationFrame(draw);
     analyser.getByteFrequencyData(data);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const bars = 28;
+    const bars = 30;
     const barW = canvas.width / bars;
     for (let i = 0; i < bars; i++) {
       const v = data[i % data.length] / 255;
@@ -167,14 +190,27 @@ function startWaveform(stream) {
   draw();
 }
 
-async function toggleRecording() {
+function setRecordLabel(recording) {
   const btn = el('recordBtn');
+  const lbl = btn.querySelector('.tile-label');
+  const sub = btn.querySelector('.tile-sub');
+  if (recording) {
+    btn.classList.add('recording');
+    if (lbl) lbl.textContent = 'Recording... Tap to Stop';
+    if (sub) sub.textContent = 'Capturing Audio + Cues';
+  } else {
+    btn.classList.remove('recording');
+    if (lbl) lbl.textContent = 'Tap to Speak';
+    if (sub) sub.textContent = 'Voice + Distress Cues';
+  }
+}
+
+async function toggleRecording() {
   const status = el('audioStatus');
 
   if (state.mediaRecorder && state.mediaRecorder.state === 'recording') {
     state.mediaRecorder.stop();
-    btn.classList.remove('recording');
-    btn.textContent = 'Tap to Speak';
+    setRecordLabel(false);
     stopWaveform();
     return;
   }
@@ -198,7 +234,7 @@ async function toggleRecording() {
       status.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <span>Voice note captured (${Math.max(1, Math.round(state.audioBlob.size / 1024))} KB) — ready for Gemini audio cues.</span>
-          <button type="button" id="clearAudioBtn" style="padding:4px 8px; font-size:0.78rem;">Remove</button>
+          <button type="button" id="clearAudioBtn" style="padding:4px 9px; font-size:0.78rem;">Remove</button>
         </div>
       `;
       el('clearAudioBtn').onclick = () => {
@@ -208,8 +244,7 @@ async function toggleRecording() {
     };
 
     rec.start();
-    btn.classList.add('recording');
-    btn.textContent = 'Recording... Tap to Stop';
+    setRecordLabel(true);
   } catch (err) {
     stopWaveform();
     status.classList.remove('hidden');
@@ -255,7 +290,7 @@ function renderStepper(activeStep, errorMsg = null) {
         return `<div class="step-row ${cls}"><span class="step-dot">${icon}</span><span>${esc(lbl)}</span></div>`;
       })
       .join('') +
-    (errorMsg ? `<div style="color:var(--red); font-weight:700; font-size:0.84rem;">Error: ${esc(errorMsg)}</div>` : '');
+    (errorMsg ? `<div style="color:var(--red); font-weight:700; font-size:0.84rem;">${esc(errorMsg)}</div>` : '');
 }
 
 async function runAnalyzeStream() {
@@ -299,7 +334,7 @@ async function runAnalyzeStream() {
         if (evt.type === 'step') {
           renderStepper(Number(evt.step) || 1);
         } else if (evt.type === 'error') {
-          renderStepper(0, evt.message);
+          renderStepper(0, `Error: ${evt.message}`);
         } else if (evt.type === 'result') {
           renderStepper(5);
           state.brief = evt.data;
@@ -309,7 +344,7 @@ async function runAnalyzeStream() {
       }
     }
   } catch (err) {
-    renderStepper(0, err.message);
+    renderStepper(0, `Failed: ${err.message}`);
   } finally {
     analyzeBtn.disabled = false;
   }
@@ -383,9 +418,9 @@ function openCropModal(med) {
         <button type="button" id="closeCropBtn">Close</button>
       </div>
       <img src="${med.proof_crop_data_url}" alt="Zoomed bottle proof crop" />
-      <div style="margin-top:10px; font-size:0.86rem; color:var(--muted);">
+      <div style="margin-top:12px; font-size:0.86rem; color:var(--muted); display:flex; flex-direction:column; gap:4px;">
         <div><strong>Active Ingredients:</strong> ${esc(med.active_ingredients.join(', '))}</div>
-        <div><strong>RxNorm CUI:</strong> ${esc(med.rxnorm_cui || 'Matched via formulary')} • <strong>Source:</strong> ${esc(med.verification_source)}</div>
+        <div><strong>RxNorm CUI:</strong> <span class="mono">${esc(med.rxnorm_cui || 'Formulary Match')}</span> • <strong>Source:</strong> ${esc(med.verification_source)}</div>
         <div><strong>Verbatim Label Quote:</strong> "${esc(med.evidence_quote)}"</div>
       </div>
     </div>
@@ -420,7 +455,25 @@ async function wipeSession(token) {
   el('resultsContainer').innerHTML = '';
   el('emptyState').classList.remove('hidden');
   el('printBtn').classList.add('hidden');
-  renderStepper(0, 'Session permanently wiped from volatile memory.');
+  renderStepper(0, 'Session permanently wiped from volatile RAM.');
+}
+
+function renderSbarLines(sbar) {
+  const rows = [
+    ['S', 'Situation', sbar.situation],
+    ['B', 'Background', sbar.background],
+    ['A', 'Assessment', sbar.assessment],
+    ['R', 'Recommendation', sbar.recommendation],
+  ];
+  return rows
+    .map(
+      ([k, title, val]) => `
+    <div class="sbar-line">
+      <span class="sbar-key" title="${title}">${k}</span>
+      <div>${esc(val)}</div>
+    </div>`
+    )
+    .join('');
 }
 
 function renderBrief(brief) {
@@ -433,9 +486,10 @@ function renderBrief(brief) {
   const answeredSignals =
     2 + brief.missing_signals.filter((ms) => Boolean(ms.answered_value)).length;
   const pct = Math.min(100, Math.round((answeredSignals / totalSignals) * 100));
-  const r = 27;
+  const r = 29;
   const circ = 2 * Math.PI * r;
   const offset = circ - (pct / 100) * circ;
+  const summary = brief.verification_summary || {};
 
   const urgencyBadge =
     brief.urgency_level === 'critical'
@@ -500,7 +554,7 @@ function renderBrief(brief) {
           </div>
           <div style="font-size:0.85rem; margin-top:4px;">
             Active ingredients: <strong>${esc(m.active_ingredients.join(', ') || 'Unknown')}</strong>
-            ${m.rxnorm_cui ? ` (RxCUI ${esc(m.rxnorm_cui)})` : ''}
+            ${m.rxnorm_cui ? ` <span class="mono">(RxCUI ${esc(m.rxnorm_cui)})</span>` : ''}
           </div>
           <div style="font-size:0.78rem; color:var(--muted); margin-top:3px;">
             Source: ${esc(m.verification_source)} • Quote: "${esc(m.evidence_quote)}"
@@ -530,7 +584,7 @@ function renderBrief(brief) {
         </span>
       </div>
       <div style="font-size:0.88rem; color:var(--muted);">${esc(c.detail)}</div>
-      <div style="font-size:0.75rem; color:var(--navy); font-weight:600; margin-top:4px;">Verified by: ${esc(c.verification_badge)}</div>
+      <div style="font-size:0.75rem; color:var(--navy); font-weight:700; margin-top:4px;">Verified by: ${esc(c.verification_badge)}</div>
     </div>`
     )
     .join('');
@@ -567,27 +621,32 @@ function renderBrief(brief) {
 
   out.innerHTML = `
     <div class="acuity-banner ${esc(brief.urgency_level)} card-bounce">
-      <div style="flex:1; min-width:240px;">
+      <div style="flex:1; min-width:250px;">
         <span class="badge ${urgencyBadge}">Acuity: ${esc(brief.urgency_level)} • Protocol: ${esc(brief.suspected_protocol)}</span>
-        <h2 style="margin:8px 0 4px; font-size:1.2rem; color:var(--navy);">${esc(brief.chief_complaint)}</h2>
+        <h2 style="margin:8px 0 4px; font-size:1.24rem; color:var(--navy);">${esc(brief.chief_complaint)}</h2>
         <div style="font-size:0.86rem; color:var(--muted);">
           ${brief.patient_age_or_profile ? `Patient: <strong>${esc(brief.patient_age_or_profile)}</strong> • ` : ''}
           Onset / LKW: <strong>${esc(brief.symptom_onset_time || 'MISSING — tap question below')}</strong>
+        </div>
+        <div class="kpi-row">
+          <span class="kpi-chip">Meds Verified: ${esc(summary.meds_verified ?? 0)}/${esc(summary.meds_total ?? 0)}</span>
+          <span class="kpi-chip">Critical Conflicts: ${esc(summary.critical_conflicts ?? 0)}</span>
+          <span class="kpi-chip">Missing Signals: ${esc(summary.missing_signals ?? 0)}</span>
         </div>
         ${audioCueHtml}
       </div>
 
       <div class="ring-wrap">
-        <div style="position:relative; width:68px; height:68px;">
-          <svg class="ring-svg" viewBox="0 0 68 68">
-            <circle class="ring-bg" cx="34" cy="34" r="${r}" />
-            <circle class="ring-fg" cx="34" cy="34" r="${r}" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
+        <div style="position:relative; width:72px; height:72px;">
+          <svg class="ring-svg" viewBox="0 0 72 72">
+            <circle class="ring-bg" cx="36" cy="36" r="${r}" />
+            <circle class="ring-fg" cx="36" cy="36" r="${r}" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
           </svg>
-          <div style="position:absolute; inset:0; display:grid; place-items:center; font-size:0.84rem; font-weight:800; color:var(--navy);">
+          <div style="position:absolute; inset:0; display:grid; place-items:center; font-size:0.86rem; font-weight:800; color:var(--navy);">
             ${pct}%
           </div>
         </div>
-        <div class="no-print" style="display:flex; flex-direction:column; gap:6px;">
+        <div class="no-print" style="display:flex; flex-direction:column; gap:7px;">
           <button type="button" id="speakBtn">Speak SBAR</button>
           <button type="button" id="flashBtn" class="btn-danger">Flashcard Mode</button>
         </div>
@@ -595,26 +654,26 @@ function renderBrief(brief) {
     </div>
 
     <div class="card card-bounce" style="animation-delay:0.06s;">
-      <h2>2. Safety Verification &amp; Contradictions</h2>
+      <div class="section-head"><div><span class="step-kicker">Step 02 • Safety Gate</span><h2>Safety Verification &amp; Contradictions</h2></div></div>
       ${alertsHtml}
     </div>
 
     ${
       missingHtml
         ? `<div class="card card-bounce no-print" style="animation-delay:0.1s;">
-             <h2>3. Missing-Signal Blind-Spot Check (Tap to Complete)</h2>
+             <div class="section-head"><div><span class="step-kicker">Step 03 • Protocol Completeness</span><h2>Missing-Signal Blind-Spot Check</h2></div></div>
              ${missingHtml}
            </div>`
         : ''
     }
 
     <div class="card card-bounce" style="animation-delay:0.14s;">
-      <h2>Verified Action Checklist</h2>
+      <div class="section-head"><div><span class="step-kicker">Step 04 • Verified Plan</span><h2>Action Checklist</h2></div></div>
       ${checklistHtml}
     </div>
 
     <div class="card card-bounce" style="animation-delay:0.18s;">
-      <h2>Medications &amp; Proof-Crop Evidence</h2>
+      <div class="section-head"><div><span class="step-kicker">Evidence-Pinned Labels</span><h2>Medications &amp; Proof-Crop Verification</h2></div></div>
       ${medsHtml}
       ${
         brief.allergies.length
@@ -626,27 +685,21 @@ function renderBrief(brief) {
     </div>
 
     <div class="card card-bounce" style="animation-delay:0.22s;">
-      <h2>Paramedic / ER Handoff (Bilingual SBAR)</h2>
+      <div class="section-head"><div><span class="step-kicker">Dual-Language Responder Brief</span><h2>Paramedic / ER SBAR Handoff</h2></div></div>
       <div class="sbar-grid">
         <div class="sbar-box">
           <h3>Responder View (English)</h3>
-          <p><strong>S:</strong> ${esc(brief.sbar_english.situation)}</p>
-          <p><strong>B:</strong> ${esc(brief.sbar_english.background)}</p>
-          <p><strong>A:</strong> ${esc(brief.sbar_english.assessment)}</p>
-          <p style="margin-bottom:0;"><strong>R:</strong> ${esc(brief.sbar_english.recommendation)}</p>
+          ${renderSbarLines(brief.sbar_english)}
         </div>
         <div class="sbar-box">
           <h3>Caregiver View (${esc(brief.caregiver_language_name)})</h3>
-          <p><strong>S:</strong> ${esc(brief.sbar_caregiver_language.situation)}</p>
-          <p><strong>B:</strong> ${esc(brief.sbar_caregiver_language.background)}</p>
-          <p><strong>A:</strong> ${esc(brief.sbar_caregiver_language.assessment)}</p>
-          <p style="margin-bottom:0;"><strong>R:</strong> ${esc(brief.sbar_caregiver_language.recommendation)}</p>
+          ${renderSbarLines(brief.sbar_caregiver_language)}
         </div>
       </div>
     </div>
 
     <div class="card card-bounce" style="animation-delay:0.26s;">
-      <h2>Capability-Matched Hospitals &amp; Weather Context</h2>
+      <div class="section-head"><div><span class="step-kicker">Live Hazard &amp; Capability Routing</span><h2>Hospitals &amp; Weather Context</h2></div></div>
       ${
         brief.weather
           ? `<div class="status-box" style="margin-top:0; margin-bottom:10px;">
@@ -658,16 +711,16 @@ function renderBrief(brief) {
     </div>
 
     <div class="card card-bounce" style="animation-delay:0.3s;">
-      <h2>
-        Zero-Trace Ephemeral QR Handoff
-        <span id="ttlCountdown" class="badge badge-info">Auto-wipe active</span>
-      </h2>
+      <div class="section-head">
+        <div><span class="step-kicker">Ephemeral Responder Share</span><h2>Zero-Trace QR Handoff</h2></div>
+        <span id="ttlCountdown" class="badge badge-info mono">Auto-wipe active</span>
+      </div>
       <div class="qr-panel">
         <img src="/api/handoff/${encodeURIComponent(brief.handoff_token)}/qr" alt="Paramedic QR Code" />
         <div style="flex:1; min-width:220px;">
           <div style="font-weight:800; margin-bottom:4px;">Scan with any Paramedic / ER phone</div>
           <div style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
-            Zero-login responder sheet. Expires automatically at <code>${esc(brief.expires_at_iso)}</code>.
+            Zero-login responder sheet. Expires automatically at <code class="mono">${esc(brief.expires_at_iso)}</code>.
           </div>
           <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
             <a href="${esc(brief.handoff_url)}" target="_blank" rel="noopener noreferrer">
@@ -721,7 +774,8 @@ document.addEventListener('DOMContentLoaded', () => {
   startLiveClock();
   loadDemos();
   checkHandoffRoute();
-  bind3DTilt([el('intakePanel'), el('emptyState')]);
+  bindDropzone();
+  bind3DTilt([el('emptyState')]);
 
   el('contrastBtn').onclick = () => document.body.classList.toggle('high-contrast');
   el('printBtn').onclick = () => window.print();
