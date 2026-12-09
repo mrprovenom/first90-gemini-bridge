@@ -3,34 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#dc2626" />
-  <title>First90 — Gemini Life Bridge</title>
+  <meta name="theme-color" content="#0f4c81" />
+  <title>First90 — Official Gemini Clinical &amp; Emergency Bridge</title>
   <link rel="manifest" href="/static/manifest.webmanifest" />
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-badge">+</div>
-      <div>
-        <h1>First90 <span class="badge badge-info">Gemini Life Bridge</span></h1>
-        <small>Messy Voice + Pill Photos + Live Weather → Verified Life-Saving Actions</small>
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">+</div>
+        <div>
+          <h1>
+            First90
+            <span class="badge badge-info">Gemini Life Bridge</span>
+          </h1>
+          <small>Pre-Hospital Multimodal Triage • RxNav / OpenFDA Drug Verification • Cloud Run</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="printBtn" type="button" class="hidden" title="Print or Save Official ER Intake Sheet">Print ER Sheet</button>
+        <button id="contrastBtn" type="button" title="Toggle High-Contrast Night Mode">High Contrast</button>
+        <a href="tel:911" style="text-decoration:none;"><button type="button" class="btn-danger">Call 911 / 112</button></a>
       </div>
     </div>
-    <div class="top-actions">
-      <button id="contrastBtn" type="button" title="Toggle High-Contrast Accessibility Mode">High Contrast</button>
-      <a href="tel:911" style="text-decoration:none;"><button type="button" class="btn-danger">Call 911 / 112</button></a>
+    <div class="telemetry-strip">
+      <div class="telemetry-inner">
+        <div class="telemetry-pills">
+          <span><span class="live-dot"></span>Gemini 3.8 Multimodal</span>
+          <span><span class="live-dot"></span>NLM RxNav + OpenFDA</span>
+          <span><span class="live-dot"></span>Open-Meteo + OSM Routing</span>
+          <span>Zero-Trace RAM Vault</span>
+        </div>
+        <div id="liveClock">Sync Active</div>
+      </div>
     </div>
   </header>
 
   <main class="container">
-    <div id="handoffBanner" class="card hidden" style="margin-bottom:16px; border-color:#3b82f6;">
+    <div id="handoffBanner" class="card hidden" style="margin-bottom:18px; border-color:#0284c7;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
           <span class="badge badge-verified">Paramedic / Responder Read-Only Handoff</span>
           <div style="font-size:0.86rem; color:var(--muted); margin-top:4px;">
-            Ephemeral zero-trace card. Auto-wipes when timer expires.
+            Ephemeral zero-trace card. Automatically wipes when timer expires.
           </div>
         </div>
         <button id="backHomeBtn" type="button">New Intake</button>
@@ -39,30 +56,37 @@
 
     <div id="mainLayout" class="grid-main">
       <!-- LEFT: MESSY MULTIMODAL INTAKE -->
-      <section id="intakePanel" class="card">
+      <section id="intakePanel" class="card tilt-3d">
         <h2>
-          1. Messy Real-World Input
-          <span class="badge badge-info">Zero-Storage</span>
+          1. Messy Real-World Intake
+          <span class="badge badge-verified">RAM-Only</span>
         </h2>
 
         <div class="demo-strip">
-          <div class="demo-strip-title">1-Click Judge & Test Scenarios (Loads Sample Photos + Transcript)</div>
+          <div class="demo-strip-title">1-Click Clinical Verification Demos (Sample Photos + Notes)</div>
           <div id="demoButtons" class="demo-btns"></div>
         </div>
 
         <div class="intake-actions">
-          <button id="recordBtn" type="button" class="record-btn">Hold / Tap to Speak</button>
+          <button id="recordBtn" type="button" class="record-btn">Tap to Speak</button>
           <label for="photoInput" style="display:block;">
             <span class="pill-btn" style="display:block; text-align:center;">Snap / Upload Photos</span>
           </label>
           <input id="photoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" />
         </div>
 
+        <div id="waveBox" class="waveform-box hidden">
+          <div style="font-size:0.75rem; font-weight:700; color:var(--red); margin-bottom:4px;">
+            LIVE AUDIO CAPTURE — Gemini listens for speech + distress cues
+          </div>
+          <canvas id="audioWave" width="380" height="46"></canvas>
+        </div>
+
         <div id="audioStatus" class="status-box hidden" style="margin-top:0; margin-bottom:10px;"></div>
         <div id="thumbStrip" class="thumb-strip"></div>
 
-        <label class="label-sm" for="textNote">Voice Note / Messy Details / Discharge Text</label>
-        <textarea id="textNote" placeholder="Speak or type what is happening... e.g. 'My father has chest pain, dizzy, should I give aspirin? We are stuck in heavy rain...'"></textarea>
+        <label class="label-sm" for="textNote">Voice Transcript / Handwritten Notes / Emergency Context</label>
+        <textarea id="textNote" placeholder="Describe what happened or upload pill bottles &amp; discharge notes... e.g. 'My father has chest pain and dizziness, should I give aspirin? Heavy storm outside...'"></textarea>
 
         <div class="row-2">
           <div>
@@ -78,34 +102,70 @@
             </select>
           </div>
           <div>
-            <label class="label-sm">Live Weather & Hospital GPS</label>
-            <button id="gpsBtn" type="button" style="width:100%;">Use My GPS</button>
+            <label class="label-sm">Live Weather &amp; Hospital GPS</label>
+            <button id="gpsBtn" type="button" style="width:100%;">Pin My GPS</button>
           </div>
         </div>
         <div id="gpsStatus" style="font-size:0.78rem; color:var(--muted); margin-bottom:12px;">
-          Location not set yet (optional — enables live Open-Meteo hazard & hospital capability matching).
+          Location optional — enables Open-Meteo hazard alerts &amp; capable hospital matching.
         </div>
 
         <button id="analyzeBtn" type="button" class="btn-primary btn-giant">
-          Verify & Generate Life-Saving Plan
+          Verify &amp; Generate Life-Saving Plan
         </button>
 
-        <div id="streamStatus" class="status-box hidden"></div>
+        <div id="pipelineStepper" class="pipeline-stepper hidden"></div>
       </section>
 
-      <!-- RIGHT: VERIFIED STRUCTURED ACTION -->
-      <section id="outputPanel" style="display:flex; flex-direction:column; gap:16px;">
-        <div id="emptyState" class="card" style="text-align:center; padding:36px 20px;">
-          <h2 style="justify-content:center;">Waiting for Messy Input</h2>
-          <p style="color:var(--muted); max-width:520px; margin:8px auto 16px;">
-            Record a panicked voice memo, snap photos of pill bottles or handwritten medical notes, or tap a
-            <strong>1-Click Sample Scenario</strong> on the left to see Gemini + RxNav/OpenFDA verification in action.
+      <!-- RIGHT: LIVE 3D BRIDGE STAGE OR VERIFIED BRIEF -->
+      <section id="outputPanel" style="display:flex; flex-direction:column; gap:18px;">
+        <div id="emptyState" class="hero-3d-stage tilt-3d">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span class="badge badge-info">Clinical Verification Architecture</span>
+            <span class="badge badge-verified">Ready for Intake</span>
+          </div>
+          <h2 style="margin:10px 0 6px; font-size:1.35rem; color:var(--navy);">
+            From Chaos to Verified, Life-Saving Action
+          </h2>
+          <p style="color:var(--muted); margin:0; max-width:650px;">
+            Tap a <strong>1-Click Clinical Demo</strong> on the left or upload real pill bottles and voice notes to watch
+            Gemini extract facts while deterministic APIs verify every medication before suggesting action.
           </p>
-          <div style="display:flex; justify-content:center; flex-wrap:wrap; gap:8px;">
-            <span class="badge badge-critical">Duplicate Ingredient Catch</span>
-            <span class="badge badge-warning">Cross-Modal Contradictions</span>
-            <span class="badge badge-verified">Proof-Crop Labels</span>
-            <span class="badge badge-info">30-Min Ephemeral QR</span>
+
+          <div class="hero-flow">
+            <div class="orb-cluster">
+              <div class="float-orb">Voice Note + Distress</div>
+              <div class="float-orb">Pill Bottle Photos</div>
+              <div class="float-orb">Allergy Cards</div>
+              <div class="float-orb">Live Storm &amp; GPS</div>
+            </div>
+
+            <div class="gemini-core-3d">
+              <div>GEMINI 3.8</div>
+              <div style="font-size:0.68rem; font-weight:600; opacity:0.9;">+ RxNav / FDA</div>
+            </div>
+
+            <div class="preview-stack">
+              <div class="preview-pill danger">DO NOT GIVE ASPIRIN (Warfarin Conflict)</div>
+              <div class="preview-pill">Proof-Crop Labels &amp; Bounding Boxes</div>
+              <div class="preview-pill">1-Tap Missing Signal Check (SAMPLE/FAST)</div>
+              <div class="preview-pill">30-Min Zero-Trace Paramedic QR</div>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-top:8px;">
+            <div class="status-box" style="margin:0;">
+              <strong>1. Cross-Modal Audit</strong><br/>
+              <span style="color:var(--muted); font-size:0.8rem;">Catches conflicts between spoken claims and bottle labels.</span>
+            </div>
+            <div class="status-box" style="margin:0;">
+              <strong>2. Duplicate Detector</strong><br/>
+              <span style="color:var(--muted); font-size:0.8rem;">Normalizes brands (e.g. Tylenol + NyQuil) via RxNav.</span>
+            </div>
+            <div class="status-box" style="margin:0;">
+              <strong>3. Zero-Storage Privacy</strong><br/>
+              <span style="color:var(--muted); font-size:0.8rem;">In-memory processing with instant manual or 30m wipe.</span>
+            </div>
           </div>
         </div>
 
@@ -115,11 +175,12 @@
 
     <p class="disclaimer">
       First90 structures and cross-verifies messy inputs against NLM RxNav, OpenFDA drug labels, and live Open-Meteo /
-      OpenStreetMap context to assist caregivers and responders. In any life-threatening emergency, call local emergency services (911 / 112).
+      OpenStreetMap context to assist caregivers and first responders. Always call 911 / 112 in an active emergency.
     </p>
   </main>
 
   <div id="flashcardOverlay" class="flashcard-overlay hidden"></div>
+  <div id="cropModal" class="modal-backdrop hidden"></div>
 
   <script type="module" src="/static/app.js"></script>
 </body>
